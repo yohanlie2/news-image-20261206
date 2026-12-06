@@ -9,19 +9,34 @@
 // and rendered to entry.png in a headless browser; the drawings are
 // illustrations, not photos. This program copies that image to
 // /output/entry.png and names any gate limit the picture is past,
-// so a local run shows it before you submit. Node 22, standard
-// library only.
+// so a local run shows it before you submit. After copying it
+// verifies the copy: the bytes copied match the source byte for byte
+// (same length and sha256), and the run reports the picture's size
+// and dimensions. Node 22, standard library only.
 //
 // Local test:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { closeSync, copyFileSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, copyFileSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 const picture = new URL("./entry.png", import.meta.url);
+const copied = join(outDir, "entry.png");
 
-copyFileSync(picture, join(outDir, "entry.png"));
+copyFileSync(picture, copied);
+
+// Verify the copy: same bytes as the source, then report its size.
+const sourceBytes = readFileSync(picture);
+const copiedBytes = readFileSync(copied);
+const digest = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
+if (sourceBytes.length !== copiedBytes.length || digest(sourceBytes) !== digest(copiedBytes)) {
+  console.error("main.ts: the copied entry.png does not match the source, refusing to report it as done");
+  process.exit(1);
+}
+const size = pngSize(sourceBytes.subarray(0, 24));
+console.error(`main.ts: copied entry.png (${sourceBytes.length} bytes, ${size === null ? "not a PNG" : `${size.width}x${size.height}`}, sha256 ${digest(sourceBytes).slice(0, 12)}…)`);
 
 for (const line of pictureLimits(picture)) console.error(line);
 
